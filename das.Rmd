@@ -1,0 +1,227 @@
+---
+title: "Untitled"
+output: 
+  flexdashboard::flex_dashboard:
+    orientation: columns
+    vertical_layout: fill
+---
+
+```{r setup, include=FALSE}
+library(flexdashboard)
+```
+
+Column {data-width=650}
+-----------------------------------------------------------------------
+
+### Chart A
+
+```{r}
+#Niave bays
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+library(caret)
+library(rpart)
+library(rpart.plot)
+
+# Load the dataset
+data <- read.csv(file.choose())
+
+# Display the first few rows of the dataset
+head(data)
+
+# Check for missing values
+sum(is.na(data))
+
+# Split the dataset into features and target variable
+X <- data %>% select(-Outcome)
+y <- data$Outcome
+
+# Normalize the features
+X_scaled <- scale(X)
+
+# Combine scaled features with the target variable
+data_scaled <- data.frame(X_scaled, Outcome = y)
+
+# Split the dataset into training and testing sets
+set.seed(42)
+train_index <- createDataPartition(data_scaled$Outcome, p = 0.8, list = FALSE)
+train_data <- data_scaled[train_index, ]
+test_data <- data_scaled[-train_index, ]
+
+# Build the Decision Tree model
+decision_tree_model <- rpart(Outcome ~ ., data = train_data, method = "class")
+
+# Plot the Decision Tree
+rpart.plot(decision_tree_model, type = 1, extra = 104, fallen.leaves = TRUE,
+           main = "Decision Tree for Diabetes Prediction")
+
+# Evaluate the model on test data
+predictions <- predict(decision_tree_model, newdata = test_data, type = "class")
+confusion_matrix <- confusionMatrix(factor(predictions), factor(test_data$Outcome))
+print(confusion_matrix)
+
+# Feature importance plot
+importance <- decision_tree_model$variable.importance
+importance_df <- data.frame(Feature = names(importance), Importance = importance)
+
+ggplot(importance_df, aes(x = reorder(Feature, Importance), y = Importance)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  labs(title = "Feature Importance from Decision Tree",
+       x = "Features",
+       y = "Importance") +
+  theme_minimal()
+
+# Scatter plot of Glucose vs BMI colored by Outcome in test set
+test_data$Outcome <- factor(test_data$Outcome) # Ensure Outcome is a factor for color mapping
+
+ggplot(test_data, aes(x = X_scaled[, "Glucose"], y = X_scaled[, "BMI"], color = Outcome)) +
+  geom_point(alpha = 0.7) +
+  labs(title = "Glucose vs BMI colored by Outcome",
+       x = "Glucose Level (scaled)",
+       y = "BMI (scaled)",
+       color = "Outcome") +
+  theme_minimal()
+
+```
+
+Column {data-width=350}
+-----------------------------------------------------------------------
+
+### Chart B
+
+```{r}
+#Kmean Clustering
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+library(caret)
+
+# Load the dataset
+data <- read.csv(file.choose())
+
+# Display the first few rows of the dataset
+head(data)
+
+# Select relevant features for clustering (excluding the Outcome variable)
+features <- data %>% select(-Outcome)
+
+# Normalize the features
+features_scaled <- scale(features)
+
+# Set seed for reproducibility
+set.seed(42)
+
+# Determine optimal number of clusters using the Elbow method
+wss <- numeric(10)  # Within-cluster sum of squares
+for (k in 1:10) {
+  kmeans_model <- kmeans(features_scaled, centers = k, nstart = 20)
+  wss[k] <- kmeans_model$tot.withinss
+}
+
+# Plot the Elbow method results
+ggplot(data.frame(k = 1:10, wss = wss), aes(x = k, y = wss)) +
+  geom_line() +
+  geom_point() +
+  labs(title = "Elbow Method for Optimal k",
+       x = "Number of Clusters (k)",
+       y = "Total Within-Cluster Sum of Squares") +
+  theme_minimal()
+
+# Fit K-means model with optimal number of clusters (let's say k=3 from elbow method)
+optimal_k <- 3
+kmeans_model <- kmeans(features_scaled, centers = optimal_k, nstart = 20)
+
+# Add cluster assignments to the original data
+data$Cluster <- as.factor(kmeans_model$cluster)
+
+# Visualize the clusters using a scatter plot of two features (e.g., Glucose vs BMI)
+ggplot(data, aes(x = Glucose, y = BMI, color = Cluster)) +
+  geom_point(alpha = 0.7) +
+  labs(title = "K-means Clustering: Glucose vs BMI",
+       x = "Glucose Level",
+       y = "BMI",
+       color = "Cluster") +
+  theme_minimal()
+
+# Visualize cluster centers
+cluster_centers <- as.data.frame(kmeans_model$centers)
+cluster_centers <- cbind(cluster_centers, Cluster = paste("Cluster", 1:optimal_k))
+
+ggplot(cluster_centers, aes(x = Glucose, y = BMI, label = Cluster)) +
+  geom_point(color = "red", size = 5) +
+  geom_text(vjust = -1) +
+  labs(title = "Cluster Centers",
+       x = "Glucose Level",
+       y = "BMI") +
+  theme_minimal()
+
+
+
+```
+
+### Chart C
+
+```{r}
+#Artificial nural network
+
+# Load necessary libraries
+library(ggplot2)
+library(dplyr)
+library(caret)
+library(nnet)
+
+# Load the dataset
+data <- read.csv(file.choose())
+View(data)
+
+# Display the first few rows of the dataset
+head(data)
+
+# Check for missing values
+sum(is.na(data))
+
+# Split the dataset into features and target variable
+X <- data %>% select(-Outcome)
+y <- data$Outcome
+
+# Normalize the features
+X_scaled <- scale(X)
+
+# Combine scaled features with the target variable
+data_scaled <- data.frame(X_scaled, Outcome = y)
+
+# Split the dataset into training and testing sets
+set.seed(42)
+train_index <- createDataPartition(data_scaled$Outcome, p = 0.8, list = FALSE)
+train_data <- data_scaled[train_index, ]
+test_data <- data_scaled[-train_index, ]
+
+# Build the ANN model
+model <- nnet(Outcome ~ ., data = train_data, size = 5, maxit = 200, linout = TRUE)
+
+# Evaluate the model on test data
+predictions <- predict(model, newdata = test_data)
+predicted_classes <- ifelse(predictions > 0.5, 1, 0)
+
+# Confusion matrix
+confusionMatrix(factor(predicted_classes), factor(test_data$Outcome))
+
+# Plotting training and validation results
+plot(model)
+
+# Scatter plot of Glucose vs BMI colored by Outcome
+ggplot(data, aes(x = Glucose, y = BMI, color = factor(Outcome))) +
+  geom_point(alpha = 0.7) +
+  labs(title = "Glucose vs BMI colored by Outcome",
+       x = "Glucose Level",
+       y = "BMI",
+       color = "Outcome") +
+  theme_minimal()
+
+
+
+
+```
+
